@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# CDK
+infra/*.js
+infra/*.d.ts
+!infra/jest.config.js
+infra/.cdk.staging/
+infra/cdk.out/
+
+# Composer build output
+content/index.html
+content/*.html
+content/.composed
+content/.composer.tmp/
+content/.composer.log
+content/Makefile
+
+# Lambda layer build artifacts
+layers/*.zip
+layers/build/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Environment
+.env
+.env.local

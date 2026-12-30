@@ -1,0 +1,11 @@
+# See SPEC.md "GitHub Actions Workflow" for requirements
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+# TODO: Implement per spec
+# Jobs:
+#   1. build-layer (only if layers/ or .Composer changed)
+#   2. deploy (cdk deploy + content upload via OIDC)

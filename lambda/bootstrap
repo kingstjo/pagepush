@@ -1,0 +1,5 @@
+#!/bin/bash
+# PagePush — Lambda custom runtime bootstrap
+# See SPEC.md "Bootstrap Contract" for full requirements
+#
+# TODO: Implement per spec

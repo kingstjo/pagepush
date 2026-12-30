@@ -1,0 +1,3 @@
+[submodule ".Composer"]
+	path = .Composer
+	url = https://github.com/garybgenett/composer.git

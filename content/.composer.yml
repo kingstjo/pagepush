@@ -1,0 +1,29 @@
+# NOTE: Verify actual structure with `make template.yml` — this is based on
+# Makefile analysis and may require adjustment.
+variables:
+  site-config:
+    metadata:
+      homepage: ""
+      description: "Example site built with PagePush"
+    navbars:
+      brand: "My Site"
+      copyright: "&copy; 2025 My Company"
+    pages:
+      css_overlay: null
+      header: null
+      footer: null
+    cols:
+      break: md
+      size: [0, 12, 0]
+    dates:
+      display: "January 2, 2006"
+      timezone: "America/Los_Angeles"
+
+  site-nav-top:
+    MENU:
+      - Home: index.html
+      - About: about.html
+
+  site-nav-bottom:
+    INFO:
+      - "&copy; 2025 My Company. All Rights Reserved."
