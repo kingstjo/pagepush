@@ -6,6 +6,12 @@ export interface GithubOidcStackProps extends cdk.StackProps {
   /** GitHub org/user + repo (e.g. 'kingstjo/pagepush') */
   repo: string;
 
+  /** GitHub numeric user ID (from api.github.com/users/LOGIN) */
+  userId: number;
+
+  /** GitHub numeric repo ID (from api.github.com/repos/OWNER/REPO) */
+  repoId: number;
+
   /** Branch allowed to assume the deploy role (default: 'main') */
   branch?: string;
 }
@@ -17,6 +23,7 @@ export class GithubOidcStack extends cdk.Stack {
     super(scope, id, props);
 
     const branch = props.branch ?? 'main';
+    const [owner, repo] = props.repo.split('/');
 
     // GitHub Actions OIDC provider
     const provider = new iam.OpenIdConnectProvider(this, 'GithubProvider', {
@@ -24,15 +31,16 @@ export class GithubOidcStack extends cdk.Stack {
       clientIds: ['sts.amazonaws.com'],
     });
 
-    // IAM role — scoped to main branch of the repo
+    // GitHub OIDC sub claim includes numeric IDs: repo:user@UID/repo@RID:ref:...
+    const sub = `repo:${owner}@${props.userId}/${repo}@${props.repoId}:ref:refs/heads/${branch}`;
+
+    // IAM role — scoped to exact repo + branch via pinned IDs
     this.deployRole = new iam.Role(this, 'DeployRole', {
       roleName: 'github-actions-pagepush',
       assumedBy: new iam.WebIdentityPrincipal(provider.openIdConnectProviderArn, {
         StringEquals: {
           'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-        },
-        StringLike: {
-          'token.actions.githubusercontent.com:sub': `repo:${props.repo}:*`,
+          'token.actions.githubusercontent.com:sub': sub,
         },
       }),
       description: `GitHub Actions deploy role for ${props.repo} (${branch} branch only)`,
