@@ -2,6 +2,7 @@
 import * as cdk from 'aws-cdk-lib/core';
 import { PagepushInfraStack } from '../lib/infra-stack';
 import { PagepushDemoStack } from '../lib/demo-stack';
+import { GithubOidcStack } from '../lib/github-oidc-stack';
 
 const app = new cdk.App();
 
@@ -9,6 +10,13 @@ const env = {
   account: process.env.CDK_DEFAULT_ACCOUNT,
   region: process.env.CDK_DEFAULT_REGION,
 };
+
+// GitHub Actions OIDC — deploy this first from your laptop
+new GithubOidcStack(app, 'PagepushGithubOidc', {
+  env,
+  repo: 'kingstjo/pagepush',
+  branch: 'main',
+});
 
 const infra = new PagepushInfraStack(app, 'PagepushInfra', { env });
 

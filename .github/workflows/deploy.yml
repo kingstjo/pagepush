@@ -1,11 +1,44 @@
-# See SPEC.md "GitHub Actions Workflow" for requirements
 name: Deploy
 
 on:
   push:
     branches: [main]
 
-# TODO: Implement per spec
-# Jobs:
-#   1. build-layer (only if layers/ or .Composer changed)
-#   2. deploy (cdk deploy + content upload via OIDC)
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-west-2
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
+
+      - name: Install CDK dependencies
+        run: cd infra && npm ci
+
+      - name: Build Lambda layer
+        run: |
+          chmod +x layers/build-layer.sh
+          layers/build-layer.sh
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::469012449930:role/github-actions-pagepush
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActions-pagepush
+
+      - name: CDK Deploy
+        run: cd infra && npx cdk deploy --all --require-approval never
