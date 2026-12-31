@@ -63,11 +63,15 @@ cp "/tmp/${YQ_BIN_NAME}_linux_amd64" "$BUILD_DIR/bin/yq"
 chmod +x "$BUILD_DIR/bin/yq"
 
 # GNU Make — must be included (absent from provided.al2023)
-echo "Fetching GNU Make for x86_64..."
-MAKE_RPM_URL="https://al2023-repos-us-east-1-de612dc2.s3.dualstack.us-east-1.amazonaws.com/core/mirrors/latest/x86_64/Packages/make-4.3-5.amzn2023.0.2.x86_64.rpm"
-curl -sfL "$MAKE_RPM_URL" -o /tmp/make.rpm
-cd /tmp && rpm2cpio make.rpm | cpio -idmv ./usr/bin/make 2>/dev/null
-cp /tmp/usr/bin/make "$BUILD_DIR/bin/make"
+# Extract from AL2023 Docker image (repos require signed requests)
+echo "Fetching GNU Make for x86_64 from AL2023..."
+if command -v docker &>/dev/null; then
+    docker run --rm -v "$BUILD_DIR/bin:/out" amazonlinux:2023 \
+        bash -c 'dnf install -y make >/dev/null 2>&1 && cp /usr/bin/make /out/make'
+else
+    # Fallback: use system make if already x86_64 Linux (e.g. GitHub runner)
+    cp "$(command -v make)" "$BUILD_DIR/bin/make"
+fi
 chmod +x "$BUILD_DIR/bin/make"
 
 # Copy Composer Makefile + artifacts
