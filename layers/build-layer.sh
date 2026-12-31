@@ -97,9 +97,16 @@ rsync -a --exclude='.git*' \
     --exclude='_bin/' --exclude='.sources/' \
     "$COMPOSER_DIR/" "$BUILD_DIR/composer/"
 
-# Generate _artifacts (templates, scripts, CSS) — Composer needs these at runtime
-echo "Generating Composer artifacts..."
-cd "$BUILD_DIR/composer" && PATH="$BUILD_DIR/bin:$PATH" make -f Makefile _setup-all 2>&1 | tail -10 || true
+# Generate _artifacts by running a minimal build — Composer creates them on first use
+echo "Generating Composer _artifacts..."
+TMP_PROJECT="/tmp/composer-gen"
+rm -rf "$TMP_PROJECT" && mkdir -p "$TMP_PROJECT" && cd "$TMP_PROJECT"
+ln -s "$BUILD_DIR/composer" .Composer
+echo 'override c_site := 1' > .composer.mk
+echo '---' > index.md && echo 'pagetitle: gen' >> index.md && echo '---' >> index.md && echo '# test' >> index.md
+PATH="$BUILD_DIR/bin:$PATH" make -f .Composer/Makefile install 2>&1 | tail -3
+PATH="$BUILD_DIR/bin:$PATH" make 2>&1 | tail -10 || true
+echo "_artifacts contents:" && ls "$BUILD_DIR/composer/_artifacts/" 2>/dev/null || echo "_artifacts not generated"
 cd "$SCRIPT_DIR"
 
 # Verify layer contents
