@@ -32,7 +32,7 @@ export class GithubOidcStack extends cdk.Stack {
           'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
         },
         StringLike: {
-          'token.actions.githubusercontent.com:sub': `repo:${props.repo}:ref:refs/heads/${branch}`,
+          'token.actions.githubusercontent.com:sub': `repo:${props.repo}:*`,
         },
       }),
       description: `GitHub Actions deploy role for ${props.repo} (${branch} branch only)`,
