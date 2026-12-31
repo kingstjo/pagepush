@@ -6,7 +6,7 @@ set -euo pipefail
 
 RUNTIME_API="http://${AWS_LAMBDA_RUNTIME_API}/2018-06-01"
 BUILD_DIR="/tmp/build"
-export PATH="/opt/bin:$PATH" HOME="/tmp"
+export PATH="/opt/bin:/opt/awscli:$PATH" HOME="/tmp"
 
 # --- Event loop ---
 set +e
