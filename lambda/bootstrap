@@ -1,5 +1,54 @@
 #!/bin/bash
 # PagePush — Lambda custom runtime bootstrap
-# See SPEC.md "Bootstrap Contract" for full requirements
-#
-# TODO: Implement per spec
+# Syncs content from S3, runs Composer build, deploys output
+
+set -euo pipefail
+
+RUNTIME_API="http://${AWS_LAMBDA_RUNTIME_API}/2018-06-01"
+BUILD_DIR="/tmp/build"
+export PATH="/opt/bin:$PATH" HOME="/tmp"
+
+# --- Event loop ---
+set +e
+while true; do
+    HEADERS="/tmp/headers"
+    EVENT=$(curl -sS -D "$HEADERS" "${RUNTIME_API}/runtime/invocation/next")
+    REQUEST_ID=$(grep -i 'Lambda-Runtime-Aws-Request-Id' "$HEADERS" | tr -d '[:space:]' | cut -d: -f2)
+    [ -z "$REQUEST_ID" ] && continue
+
+    # Build
+    OUTPUT=$(
+        set -e
+        rm -rf "$BUILD_DIR" && mkdir -p "$BUILD_DIR" && cd "$BUILD_DIR"
+
+        # Pull content + config from S3
+        aws s3 sync "s3://${SOURCE_BUCKET}/${CONTENT_PREFIX}" . --delete --quiet
+        aws s3 sync "s3://${SOURCE_BUCKET}/${CONFIG_PREFIX}" . --quiet 2>/dev/null || true
+
+        # Link Composer layer and build
+        ln -sf /opt/composer .Composer
+        make -f .Composer/Makefile install
+        make
+
+        # Deploy output
+        aws s3 sync . "s3://${DEPLOY_BUCKET}/" --delete \
+            --exclude '.Composer*' --exclude '.composer.*' --exclude '*.md' --quiet
+
+        # Invalidate CloudFront
+        [ -n "${CLOUDFRONT_DISTRIBUTION_ID:-}" ] && \
+            aws cloudfront create-invalidation --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" --paths "/*" --no-cli-pager || true
+
+        echo "Build complete"
+    ) 2>&1
+    EXIT_CODE=$?
+
+    if [ $EXIT_CODE -eq 0 ]; then
+        curl -sS -X POST "${RUNTIME_API}/runtime/invocation/${REQUEST_ID}/response" \
+            -d '{"statusCode":200,"body":"Build complete"}'
+    else
+        echo "ERROR: $OUTPUT"
+        curl -sS -X POST "${RUNTIME_API}/runtime/invocation/${REQUEST_ID}/error" \
+            -H "Lambda-Runtime-Function-Error-Type: Build.Failed" \
+            -d "{\"errorMessage\":$(echo "$OUTPUT" | tail -3 | jq -Rs .),\"errorType\":\"BuildError\"}"
+    fi
+done
