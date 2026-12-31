@@ -49,6 +49,6 @@ while true; do
         echo "ERROR: $OUTPUT"
         curl -sS -X POST "${RUNTIME_API}/runtime/invocation/${REQUEST_ID}/error" \
             -H "Lambda-Runtime-Function-Error-Type: Build.Failed" \
-            -d "{\"errorMessage\":$(echo "$OUTPUT" | tail -3 | jq -Rs .),\"errorType\":\"BuildError\"}"
+            -d "{\"errorMessage\":$(echo "$OUTPUT" | tail -1 | sed 's/"/\\"/g' | sed 's/.*/"&"/'),\"errorType\":\"BuildError\"}"
     fi
 done
