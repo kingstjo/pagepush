@@ -97,6 +97,11 @@ rsync -a --exclude='.git*' \
     --exclude='_bin/' --exclude='.sources/' \
     "$COMPOSER_DIR/" "$BUILD_DIR/composer/"
 
+# Generate _artifacts (templates, scripts, CSS) — Composer needs these at runtime
+echo "Generating Composer artifacts..."
+cd "$BUILD_DIR/composer" && PATH="$BUILD_DIR/bin:$PATH" make -f Makefile _setup-all 2>&1 | tail -10 || true
+cd "$SCRIPT_DIR"
+
 # Verify layer contents
 echo ""
 echo "Layer built at: $BUILD_DIR"

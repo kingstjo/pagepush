@@ -1,14 +1,11 @@
 #!/bin/bash
-# PagePush — Lambda custom runtime bootstrap
-# Uses s5cmd for S3 sync, curl --aws-sigv4 for CloudFront invalidation
-
+# Quick test: clone Composer fresh, run install + build like the README says
 set -euo pipefail
 
 RUNTIME_API="http://${AWS_LAMBDA_RUNTIME_API}/2018-06-01"
 BUILD_DIR="/tmp/build"
 export PATH="/opt/bin:$PATH" HOME="/tmp"
 
-# --- Event loop ---
 set +e
 while true; do
     HEADERS="/tmp/headers"
@@ -16,45 +13,47 @@ while true; do
     REQUEST_ID=$(grep -i 'Lambda-Runtime-Aws-Request-Id' "$HEADERS" | tr -d '[:space:]' | cut -d: -f2)
     [ -z "$REQUEST_ID" ] && continue
 
-    # Build
     OUTPUT=$(
         set -e
         rm -rf "$BUILD_DIR" && mkdir -p "$BUILD_DIR" && cd "$BUILD_DIR"
 
-        # Pull content + config from S3
+        # Pull content + config from S3 (Lambda role provides credentials)
         s5cmd sync "s3://${SOURCE_BUCKET}/${CONTENT_PREFIX}*" .
         s5cmd sync "s3://${SOURCE_BUCKET}/${CONFIG_PREFIX}*" . 2>/dev/null || true
 
-        # Link Composer layer and build
-        ln -sf /opt/composer .Composer
+        echo "=== Content files ==="
+        ls -la
+
+        # Copy Composer from layer (needs to be writable for _artifacts generation)
+        cp -r /opt/composer .Composer
+
+        echo "=== .Composer contents ==="
+        ls .Composer/
+
+        # README step 1: make install
+        echo "=== make -f .Composer/Makefile install ==="
         make -f .Composer/Makefile install
+
+        echo "=== After install ==="
+        ls -la
+
+        # README step 2: make (default target)
+        echo "=== make ==="
         make
 
-        # Deploy output
-        s5cmd sync --delete --exclude '*.md' --exclude '.Composer*' --exclude '.composer.*' . "s3://${DEPLOY_BUCKET}/"
-
-        # Invalidate CloudFront (curl --aws-sigv4 is already on AL2023)
-        if [ -n "${CLOUDFRONT_DISTRIBUTION_ID:-}" ]; then
-            CALLER_REF="pagepush-$(date +%s)"
-            curl -sS -X POST \
-                --aws-sigv4 "aws:amz:${AWS_REGION}:cloudfront" \
-                --user "${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}" \
-                -H "x-amz-security-token: ${AWS_SESSION_TOKEN}" \
-                -H "Content-Type: application/xml" \
-                -d "<InvalidationBatch><Paths><Quantity>1</Quantity><Items><Path>/*</Path></Items></Paths><CallerReference>${CALLER_REF}</CallerReference></InvalidationBatch>" \
-                "https://cloudfront.amazonaws.com/2020-05-31/distribution/${CLOUDFRONT_DISTRIBUTION_ID}/invalidation" \
-                >/dev/null
-        fi
-
+        echo "=== Output files ==="
+        find . -name '*.html' -o -name '*.css' | head -20
         echo "Build complete"
     ) 2>&1
     EXIT_CODE=$?
+
+    echo "EXIT: $EXIT_CODE"
+    echo "$OUTPUT"
 
     if [ $EXIT_CODE -eq 0 ]; then
         curl -sS -X POST "${RUNTIME_API}/runtime/invocation/${REQUEST_ID}/response" \
             -d '{"statusCode":200,"body":"Build complete"}'
     else
-        echo "ERROR: $OUTPUT"
         curl -sS -X POST "${RUNTIME_API}/runtime/invocation/${REQUEST_ID}/error" \
             -H "Lambda-Runtime-Function-Error-Type: Build.Failed" \
             -d "{\"errorMessage\":$(echo "$OUTPUT" | tail -1 | sed 's/"/\\"/g' | sed 's/.*/"&"/'),\"errorType\":\"BuildError\"}"
