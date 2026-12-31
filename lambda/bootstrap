@@ -1,12 +1,12 @@
 #!/bin/bash
 # PagePush — Lambda custom runtime bootstrap
-# Syncs content from S3, runs Composer build, deploys output
+# Uses s5cmd for S3 sync, curl --aws-sigv4 for CloudFront invalidation
 
 set -euo pipefail
 
 RUNTIME_API="http://${AWS_LAMBDA_RUNTIME_API}/2018-06-01"
 BUILD_DIR="/tmp/build"
-export PATH="/opt/bin:/opt/awscli:$PATH" HOME="/tmp"
+export PATH="/opt/bin:$PATH" HOME="/tmp"
 
 # --- Event loop ---
 set +e
@@ -22,8 +22,8 @@ while true; do
         rm -rf "$BUILD_DIR" && mkdir -p "$BUILD_DIR" && cd "$BUILD_DIR"
 
         # Pull content + config from S3
-        aws s3 sync "s3://${SOURCE_BUCKET}/${CONTENT_PREFIX}" . --delete --quiet
-        aws s3 sync "s3://${SOURCE_BUCKET}/${CONFIG_PREFIX}" . --quiet 2>/dev/null || true
+        s5cmd sync "s3://${SOURCE_BUCKET}/${CONTENT_PREFIX}*" .
+        s5cmd sync "s3://${SOURCE_BUCKET}/${CONFIG_PREFIX}*" . 2>/dev/null || true
 
         # Link Composer layer and build
         ln -sf /opt/composer .Composer
@@ -31,12 +31,20 @@ while true; do
         make
 
         # Deploy output
-        aws s3 sync . "s3://${DEPLOY_BUCKET}/" --delete \
-            --exclude '.Composer*' --exclude '.composer.*' --exclude '*.md' --quiet
+        s5cmd sync --delete --exclude '*.md' --exclude '.Composer*' --exclude '.composer.*' . "s3://${DEPLOY_BUCKET}/"
 
-        # Invalidate CloudFront
-        [ -n "${CLOUDFRONT_DISTRIBUTION_ID:-}" ] && \
-            aws cloudfront create-invalidation --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" --paths "/*" --no-cli-pager || true
+        # Invalidate CloudFront (curl --aws-sigv4 is already on AL2023)
+        if [ -n "${CLOUDFRONT_DISTRIBUTION_ID:-}" ]; then
+            CALLER_REF="pagepush-$(date +%s)"
+            curl -sS -X POST \
+                --aws-sigv4 "aws:amz:${AWS_REGION}:cloudfront" \
+                --user "${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}" \
+                -H "x-amz-security-token: ${AWS_SESSION_TOKEN}" \
+                -H "Content-Type: application/xml" \
+                -d "<InvalidationBatch><Paths><Quantity>1</Quantity><Items><Path>/*</Path></Items></Paths><CallerReference>${CALLER_REF}</CallerReference></InvalidationBatch>" \
+                "https://cloudfront.amazonaws.com/2020-05-31/distribution/${CLOUDFRONT_DISTRIBUTION_ID}/invalidation" \
+                >/dev/null
+        fi
 
         echo "Build complete"
     ) 2>&1

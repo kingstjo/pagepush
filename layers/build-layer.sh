@@ -74,6 +74,13 @@ else
     chmod +x "$BUILD_DIR/bin/make"
 fi
 
+# s5cmd — lightweight S3 sync tool (Go static binary, no dependencies)
+S5CMD_VER="2.3.0"
+echo "Downloading s5cmd ${S5CMD_VER}..."
+curl -sfL "https://github.com/peak/s5cmd/releases/download/v${S5CMD_VER}/s5cmd_${S5CMD_VER}_Linux-64bit.tar.gz" -o /tmp/s5cmd.tar.gz
+tar -xzf /tmp/s5cmd.tar.gz -C "$BUILD_DIR/bin" s5cmd
+chmod +x "$BUILD_DIR/bin/s5cmd"
+
 # Copy Composer Makefile + artifacts
 echo "Copying Composer files..."
 cp "$MAKEFILE" "$BUILD_DIR/composer/"

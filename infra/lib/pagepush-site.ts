@@ -1,6 +1,5 @@
 import * as cdk from 'aws-cdk-lib/core';
 import * as s3 from 'aws-cdk-lib/aws-s3';
-import { AwsCliLayer } from 'aws-cdk-lib/lambda-layer-awscli';
 import * as events from 'aws-cdk-lib/aws-events';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
@@ -49,7 +48,7 @@ export class PagepushSite extends Construct {
       architecture: lambda.Architecture.X86_64, // TODO: switch to ARM_64 when Composer supports arm64 Linux downloads
       handler: 'bootstrap',
       code: lambda.Code.fromAsset('../lambda'),
-      layers: [props.pagepushLayer, new AwsCliLayer(this, 'AwsCli')],
+      layers: [props.pagepushLayer],
       memorySize: 256,
       timeout: cdk.Duration.seconds(60),
       logGroup: new logs.LogGroup(this, 'BuildLogs', {
