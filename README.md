@@ -80,6 +80,47 @@ One platform, many sites. Each tenant gets their own domain and CDN — configur
 - [AWS CDK](https://aws.amazon.com/cdk/) — infrastructure as code
 - [CloudFront](https://aws.amazon.com/cloudfront/) — global CDN
 
+## Quick Start
+
+```bash
+git clone --recurse-submodules https://github.com/kingstjo/pagepush.git
+cd pagepush/infra
+npm install
+npx cdk deploy --all
+```
+
+This deploys two stacks:
+
+| Stack | Purpose |
+|---|---|
+| **PagepushInfra** | Shared source bucket + Composer build layer |
+| **PagepushDemo** | Demo tenant — working site out of the box |
+
+After deploy, the demo site URL is printed as a stack output.
+
+### Add Your Own Tenant
+
+Copy `infra/lib/demo-stack.ts`, change the prefixes, and add one line to `infra/bin/infra.ts`:
+
+```typescript
+new AcmeStack(app, 'PagepushAcme', {
+  env,
+  sourceBucket: infra.sourceBucket,
+  composerLayer: infra.composerLayer,
+});
+```
+
+Then upload your Markdown to `s3://pagepush-sites-{account}/acme/content/`.
+
+### Remove the Demo
+
+Comment out the `PagepushDemo` block in `infra/bin/infra.ts`, then:
+
+```bash
+npx cdk destroy PagepushDemo
+```
+
+The shared infrastructure is untouched.
 ## Documentation
 
 | Document | Audience |
