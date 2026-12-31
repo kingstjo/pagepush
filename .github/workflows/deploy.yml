@@ -33,12 +33,20 @@ jobs:
           chmod +x layers/build-layer.sh
           layers/build-layer.sh
 
+      - name: Debug OIDC token claims
+        run: |
+          OIDC_TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r '.value')
+          echo "OIDC token claims (header + payload):"
+          echo "$OIDC_TOKEN" | cut -d. -f2 | base64 -d 2>/dev/null | jq '{iss,sub,aud,ref,repository,workflow_ref}'
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
           role-session-name: GitHubActions-pagepush
+          role-skip-session-tagging: true
 
       - name: CDK Deploy
         run: cd infra && npx cdk deploy --all --require-approval never
