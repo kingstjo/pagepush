@@ -88,10 +88,14 @@ curl -sfL "https://github.com/peak/s5cmd/releases/download/v${S5CMD_VER}/s5cmd_$
 tar -xzf /tmp/s5cmd.tar.gz -C "$BUILD_DIR/bin" s5cmd
 chmod +x "$BUILD_DIR/bin/s5cmd"
 
-# Copy Composer Makefile + artifacts
+# Copy full Composer directory (minus source repos, binaries, docs)
 echo "Copying Composer files..."
-cp "$MAKEFILE" "$BUILD_DIR/composer/"
-cp -r "$COMPOSER_DIR/artifacts" "$BUILD_DIR/composer/" 2>/dev/null || echo "No artifacts dir"
+rsync -a --exclude='.git*' \
+    --exclude='pandoc/' --exclude='yq/' \
+    --exclude='markdown-viewer/' \
+    --exclude='README.*' --exclude='LICENSE.md' \
+    --exclude='_bin/' --exclude='.sources/' \
+    "$COMPOSER_DIR/" "$BUILD_DIR/composer/"
 
 # Verify layer contents
 echo ""
