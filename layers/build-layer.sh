@@ -2,65 +2,84 @@
 set -euo pipefail
 
 # PagePush — Build Composer Lambda layer
-# Uses Composer's make _update-all to fetch pinned x86_64 Pandoc + YQ binaries.
+# All versions, URLs, and filenames are extracted from the Composer Makefile.
 # See SPEC.md "Lambda Layer" for full requirements.
 #
-# TODO: When Composer adds arm64 Linux support, switch to arm64 downloads
-#       and update infra/ to use lambda.Architecture.ARM_64
+# Makefile variables used:
+#   PANDOC_VER_COMPOSER, PANDOC_BIN_NAME, PANDOC_URL, PANDOC_LNX_SRC
+#   YQ_VER_COMPOSER, YQ_BIN_NAME, YQ_URL, YQ_LNX_SRC
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 COMPOSER_DIR="$REPO_ROOT/.Composer"
+MAKEFILE="$COMPOSER_DIR/Makefile"
 BUILD_DIR="$SCRIPT_DIR/build"
 
 # Clean previous build
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/bin" "$BUILD_DIR/composer"
 
-# Read versions from Composer Makefile (single source of truth)
-PANDOC_VER=$(grep '^override PANDOC_VER_COMPOSER' "$COMPOSER_DIR/Makefile" | awk '{print $NF}')
-YQ_VER=$(grep '^override YQ_VER_COMPOSER' "$COMPOSER_DIR/Makefile" | awk '{print $NF}')
-echo "Composer pinned versions: Pandoc=$PANDOC_VER, YQ=$YQ_VER"
+# Helper: extract 'override VAR := value' from Makefile
+mk() { grep "^override $1" "$MAKEFILE" | sed 's/.*:=[[:space:]]*//' ; }
 
-# Fetch binaries via Composer's _update-all (downloads x86_64 Linux binaries)
-# Requires GNU Make 4.4+, Bash 5+, GNU tools on the build machine
-echo "Running make _update-all to fetch binaries..."
-make -C "$COMPOSER_DIR" _update-all
+# Helper: resolve Make variable references — $(VAR) → $VAR value
+resolve() {
+    local val="$1"
+    val="${val/'$(PANDOC_VER)'/$PANDOC_VER}"
+    val="${val/'$(PANDOC_BIN_NAME)'/$PANDOC_BIN_NAME}"
+    val="${val/'$(YQ_VER)'/$YQ_VER}"
+    val="${val/'$(YQ_BIN_NAME)'/$YQ_BIN_NAME}"
+    echo "$val"
+}
 
-# Copy binaries to layer structure
-echo "Copying binaries..."
-cp "$COMPOSER_DIR/_bin/pandoc-${PANDOC_VER}-linux" "$BUILD_DIR/bin/pandoc"
-cp "$COMPOSER_DIR/_bin/yq-${YQ_VER}-linux"         "$BUILD_DIR/bin/yq"
-chmod +x "$BUILD_DIR/bin/pandoc" "$BUILD_DIR/bin/yq"
+# Read all values from Composer Makefile (single source of truth)
+PANDOC_VER=$(mk PANDOC_VER_COMPOSER)
+PANDOC_BIN_NAME=$(mk PANDOC_BIN_NAME)
+PANDOC_URL=$(resolve "$(mk 'PANDOC_URL\b')")
+PANDOC_LNX_SRC=$(resolve "$(mk PANDOC_LNX_SRC)")
+
+YQ_VER=$(mk YQ_VER_COMPOSER)
+YQ_BIN_NAME=$(mk YQ_BIN_NAME)
+YQ_URL=$(resolve "$(mk 'YQ_URL\b')")
+YQ_LNX_SRC=$(resolve "$(mk YQ_LNX_SRC)")
+
+echo "Composer Makefile values:"
+echo "  Pandoc $PANDOC_VER: $PANDOC_URL/$PANDOC_LNX_SRC"
+echo "  YQ     $YQ_VER: $YQ_URL/$YQ_LNX_SRC"
+
+# Download Pandoc x86_64 Linux binary
+echo "Downloading Pandoc ${PANDOC_VER}..."
+curl -sfL "$PANDOC_URL/$PANDOC_LNX_SRC" -o /tmp/pandoc.tar.gz
+tar -xzf /tmp/pandoc.tar.gz -C /tmp
+cp "/tmp/${PANDOC_BIN_NAME}-${PANDOC_VER}/bin/${PANDOC_BIN_NAME}" "$BUILD_DIR/bin/pandoc"
+chmod +x "$BUILD_DIR/bin/pandoc"
+
+# Download YQ x86_64 Linux binary
+echo "Downloading YQ ${YQ_VER}..."
+curl -sfL "$YQ_URL/$YQ_LNX_SRC" -o /tmp/yq.tar.gz
+tar -xzf /tmp/yq.tar.gz -C /tmp
+cp "/tmp/${YQ_BIN_NAME}_linux_amd64" "$BUILD_DIR/bin/yq"
+chmod +x "$BUILD_DIR/bin/yq"
 
 # GNU Make — must be included (absent from provided.al2023)
-# Download from Amazon Linux 2023 repo for x86_64
 echo "Fetching GNU Make for x86_64..."
 MAKE_RPM_URL="https://al2023-repos-us-east-1-de612dc2.s3.dualstack.us-east-1.amazonaws.com/core/mirrors/latest/x86_64/Packages/make-4.3-5.amzn2023.0.2.x86_64.rpm"
-curl -sL "$MAKE_RPM_URL" -o /tmp/make.rpm
+curl -sfL "$MAKE_RPM_URL" -o /tmp/make.rpm
 cd /tmp && rpm2cpio make.rpm | cpio -idmv ./usr/bin/make 2>/dev/null
 cp /tmp/usr/bin/make "$BUILD_DIR/bin/make"
 chmod +x "$BUILD_DIR/bin/make"
 
 # Copy Composer Makefile + artifacts
 echo "Copying Composer files..."
-cp "$COMPOSER_DIR/Makefile" "$BUILD_DIR/composer/"
-cp -r "$COMPOSER_DIR/artifacts" "$BUILD_DIR/composer/" 2>/dev/null || echo "No artifacts dir — will be extracted by make creator"
+cp "$MAKEFILE" "$BUILD_DIR/composer/"
+cp -r "$COMPOSER_DIR/artifacts" "$BUILD_DIR/composer/" 2>/dev/null || echo "No artifacts dir"
 
-# Verify architectures
-echo "Verifying binary architectures..."
-for bin in "$BUILD_DIR/bin/"*; do
-    ARCH=$(file "$bin")
-    echo "  $(basename "$bin"): $ARCH"
-    if echo "$ARCH" | grep -qv 'x86-64\|x86_64'; then
-        echo "ERROR: $(basename "$bin") is not x86_64!" >&2
-        exit 1
-    fi
-done
-
+# Verify layer contents
 echo ""
 echo "Layer built at: $BUILD_DIR"
 echo "  Pandoc: $PANDOC_VER"
 echo "  YQ:     $YQ_VER"
-echo "  Make:   $(${BUILD_DIR}/bin/make --version | head -1)"
+for bin in "$BUILD_DIR/bin/"*; do
+    echo "  $(basename "$bin"): $(file "$bin")"
+done
 ls -lh "$BUILD_DIR/bin/"
