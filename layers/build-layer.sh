@@ -67,12 +67,12 @@ chmod +x "$BUILD_DIR/bin/yq"
 echo "Fetching GNU Make for x86_64 from AL2023..."
 if command -v docker &>/dev/null; then
     docker run --rm -v "$BUILD_DIR/bin:/out" amazonlinux:2023 \
-        bash -c 'dnf install -y make >/dev/null 2>&1 && cp /usr/bin/make /out/make'
+        bash -c 'dnf install -y make >/dev/null 2>&1 && cp /usr/bin/make /out/make && chmod +x /out/make'
 else
     # Fallback: use system make if already x86_64 Linux (e.g. GitHub runner)
     cp "$(command -v make)" "$BUILD_DIR/bin/make"
+    chmod +x "$BUILD_DIR/bin/make"
 fi
-chmod +x "$BUILD_DIR/bin/make"
 
 # Copy Composer Makefile + artifacts
 echo "Copying Composer files..."
