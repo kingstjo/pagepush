@@ -63,16 +63,23 @@ cp "/tmp/${YQ_BIN_NAME}_linux_amd64" "$BUILD_DIR/bin/yq"
 chmod +x "$BUILD_DIR/bin/yq"
 
 # GNU Make — must be included (absent from provided.al2023)
-# Extract from AL2023 Docker image (repos require signed requests)
-echo "Fetching GNU Make for x86_64 from AL2023..."
-if command -v docker &>/dev/null; then
-    docker run --rm -v "$BUILD_DIR/bin:/out" amazonlinux:2023 \
-        bash -c 'dnf install -y make >/dev/null 2>&1 && cp /usr/bin/make /out/make && chmod +x /out/make'
+# Build static make from source to avoid dynamic library issues (libguile, etc.)
+echo "Building GNU Make 4.4.1 (static)..."
+MAKE_VER="4.4.1"
+curl -sfL "https://ftp.gnu.org/gnu/make/make-${MAKE_VER}.tar.gz" -o /tmp/make-src.tar.gz
+tar -xzf /tmp/make-src.tar.gz -C /tmp
+cd /tmp/make-${MAKE_VER}
+if [ "$(uname)" = "Linux" ]; then
+    ./configure --without-guile --disable-nls LDFLAGS="-static" --prefix=/tmp/make-install >/dev/null 2>&1
+    make -j"$(nproc)" >/dev/null 2>&1
+    cp make "$BUILD_DIR/bin/make"
 else
-    # Fallback: use system make if already x86_64 Linux (e.g. GitHub runner)
-    cp "$(command -v make)" "$BUILD_DIR/bin/make"
-    chmod +x "$BUILD_DIR/bin/make"
+    # Cross-compile via Docker for non-Linux (macOS dev machines)
+    docker run --rm -v "$BUILD_DIR/bin:/out" -v /tmp/make-${MAKE_VER}:/src amazonlinux:2023 \
+        bash -c 'dnf install -y gcc make >/dev/null 2>&1 && cd /src && ./configure --without-guile --disable-nls LDFLAGS="-static" >/dev/null 2>&1 && make -j$(nproc) >/dev/null 2>&1 && cp make /out/make'
 fi
+chmod +x "$BUILD_DIR/bin/make"
+cd "$SCRIPT_DIR"
 
 # s5cmd — lightweight S3 sync tool (Go static binary, no dependencies)
 S5CMD_VER="2.3.0"
