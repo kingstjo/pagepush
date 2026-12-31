@@ -32,14 +32,15 @@ resolve() {
     echo "$val"
 }
 
-# Read all values from Composer Makefile (single source of truth)
+# Read all base values first (resolve() references all of them)
 PANDOC_VER=$(mk PANDOC_VER_COMPOSER)
 PANDOC_BIN_NAME=$(mk PANDOC_BIN_NAME)
-PANDOC_URL=$(resolve "$(mk 'PANDOC_URL\b')")
-PANDOC_LNX_SRC=$(resolve "$(mk PANDOC_LNX_SRC)")
-
 YQ_VER=$(mk YQ_VER_COMPOSER)
 YQ_BIN_NAME=$(mk YQ_BIN_NAME)
+
+# Resolve URLs and filenames (depends on base values above)
+PANDOC_URL=$(resolve "$(mk 'PANDOC_URL\b')")
+PANDOC_LNX_SRC=$(resolve "$(mk PANDOC_LNX_SRC)")
 YQ_URL=$(resolve "$(mk 'YQ_URL\b')")
 YQ_LNX_SRC=$(resolve "$(mk YQ_LNX_SRC)")
 
