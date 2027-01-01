@@ -22,7 +22,24 @@ rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/bin" "$BUILD_DIR/composer"
 
 ########################################
-# 1. Composer setup — follow the README
+# 1. Bootstrap yq (Makefile needs it at parse time)
+########################################
+
+# The Composer Makefile calls yq during evaluation to resolve YAML config.
+# Without yq on PATH, +update-all silently skips work.
+# Bootstrap yq first, then let Composer manage its own versions.
+if ! command -v yq &>/dev/null; then
+    echo "=== Bootstrapping yq ==="
+    YQ_BOOTSTRAP_VER=$(grep '^override YQ_VER_COMPOSER' "$MAKEFILE" | sed 's/.*:=[[:space:]]*//')
+    curl -sfL "https://github.com/mikefarah/yq/releases/download/${YQ_BOOTSTRAP_VER}/yq_linux_amd64.tar.gz" -o /tmp/yq.tar.gz
+    tar -xzf /tmp/yq.tar.gz -C /tmp
+    cp /tmp/yq_linux_amd64 /usr/local/bin/yq
+    chmod +x /usr/local/bin/yq
+    echo "  yq $YQ_BOOTSTRAP_VER"
+fi
+
+########################################
+# 2. Composer setup — follow the README
 ########################################
 
 echo "=== Running Composer +update-all (fetch binaries + repos) ==="
@@ -88,7 +105,7 @@ rm -rf "$BUILD_DIR/composer/revealjs/.git" "$BUILD_DIR/composer/revealjs/test" "
 echo "  composer/ $(du -sh "$BUILD_DIR/composer/" | cut -f1)"
 
 ########################################
-# 4. Verify
+# 4. Verify binaries and dependencies
 ########################################
 
 echo ""
@@ -106,3 +123,33 @@ echo ""
 echo "Composer _artifacts:"
 find "$BUILD_DIR/composer/_artifacts" -type f 2>/dev/null | wc -l
 echo " files"
+
+# Check shared library dependencies for all binaries.
+# Any libs not in the AL2023 base image must go in lib/ (mounted at /opt/lib).
+echo ""
+echo "=== Checking binary dependencies (ldd) ==="
+mkdir -p "$BUILD_DIR/lib"
+MISSING_LIBS=0
+for bin in "$BUILD_DIR/bin/"*; do
+    NAME=$(basename "$bin")
+    echo "--- $NAME ---"
+    LDD_OUTPUT=$(ldd "$bin" 2>&1) || true
+    if echo "$LDD_OUTPUT" | grep -q "not a dynamic executable\|statically linked"; then
+        echo "  static (no dependencies)"
+    elif echo "$LDD_OUTPUT" | grep -q "not found"; then
+        echo "  WARNING: missing libraries:"
+        echo "$LDD_OUTPUT" | grep "not found" | sed 's/^/    /'
+        MISSING_LIBS=1
+    else
+        echo "$LDD_OUTPUT" | sed 's/^/  /'
+    fi
+done
+
+if [ "$MISSING_LIBS" -eq 1 ]; then
+    echo ""
+    echo "ERROR: Some binaries have missing shared libraries."
+    echo "Package them into $BUILD_DIR/lib/ (Lambda mounts /opt/lib on LD_LIBRARY_PATH)."
+    exit 1
+fi
+echo ""
+echo "All binary dependencies satisfied."
