@@ -91,7 +91,7 @@ binaries: composer | $(BUILD_DIR)/bin
 	cp $(COMPOSER_DIR)/yq/yq-$(YQ_VER)-linux $(BUILD_DIR)/bin/yq
 	chmod +x $(BUILD_DIR)/bin/yq
 	@echo "  yq $(YQ_VER)"
-	cp $$(which make) $(BUILD_DIR)/bin/make
+	cp $$(command -v make) $(BUILD_DIR)/bin/make
 	chmod +x $(BUILD_DIR)/bin/make
 	@echo "  make: $$(make --version | head -1)"
 	curl -sfL "https://github.com/peak/s5cmd/releases/download/v$(S5CMD_VER)/s5cmd_$(S5CMD_VER)_Linux-64bit.tar.gz" -o /tmp/s5cmd.tar.gz
