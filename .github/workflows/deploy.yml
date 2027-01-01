@@ -12,7 +12,31 @@ env:
   AWS_REGION: us-west-2
 
 jobs:
+  build-layer:
+    runs-on: ubuntu-latest
+    container:
+      image: public.ecr.aws/amazonlinux/amazonlinux:2023
+    steps:
+      - name: Install build tools
+        run: dnf install -y make git wget tar gzip rsync findutils
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build Lambda layer
+        run: |
+          chmod +x layers/build-layer.sh
+          layers/build-layer.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lambda-layer
+          path: layers/build/
+          retention-days: 1
+
   deploy:
+    needs: build-layer
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,10 +52,10 @@ jobs:
       - name: Install CDK dependencies
         run: cd infra && npm ci
 
-      - name: Build Lambda layer
-        run: |
-          chmod +x layers/build-layer.sh
-          layers/build-layer.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: lambda-layer
+          path: layers/build/
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
