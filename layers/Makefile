@@ -1,13 +1,13 @@
 # PagePush — Lambda Layer Build
 #
-# Follows the Composer README:
-#   1. make +update-src  → clone repos (bootstrap, font-awesome, etc.)
-#   2. make +update-bin  → fetch Pandoc + YQ binaries
-#   3. make +setup       → generate _artifacts from Makefile heredocs
-#   4. Package .Composer/ + external binaries into the layer
-#
-# Skips +update-bld (npm installs for firebase-tools, markdown-viewer)
-# — those are Composer dev deps, not needed at Lambda runtime.
+# Steps:
+#   1. Bootstrap yq  → needed for Composer Makefile parse
+#   2. +update-src    → clone repos (bootstrap, font-awesome, etc.)
+#   3. Download Linux binaries (Pandoc, YQ) directly via curl
+#      (skips +update-bin which needs 7z for Windows/macOS zips)
+#   4. +setup         → generate _artifacts from Makefile heredocs
+#   5. Package .Composer/ + external binaries into the layer
+#   6. ldd verify     → check binary dependencies against AL2023
 #
 # Usage:
 #   cd layers && make          # build everything
@@ -64,8 +64,17 @@ composer: bootstrap
 	@echo "=== Running Composer +update-src (clone repos) ==="
 	cd $(COMPOSER_DIR) && $(MAKE) +update-src
 	@echo ""
-	@echo "=== Running Composer +update-bin (fetch Pandoc + YQ binaries) ==="
-	cd $(COMPOSER_DIR) && $(MAKE) +update-bin
+	@echo "=== Downloading Pandoc $(PANDOC_VER) (Linux) ==="
+	mkdir -p $(COMPOSER_DIR)/pandoc $(COMPOSER_DIR)/yq
+	curl -sfL "https://github.com/jgm/pandoc/releases/download/$(PANDOC_VER)/pandoc-$(PANDOC_VER)-linux-amd64.tar.gz" -o /tmp/pandoc.tar.gz
+	tar -xzf /tmp/pandoc.tar.gz -C /tmp
+	cp /tmp/pandoc-$(PANDOC_VER)/bin/pandoc $(COMPOSER_DIR)/pandoc/pandoc-$(PANDOC_VER)-linux
+	chmod +x $(COMPOSER_DIR)/pandoc/pandoc-$(PANDOC_VER)-linux
+	@echo "=== Downloading YQ $(YQ_VER) (Linux) ==="
+	curl -sfL "https://github.com/mikefarah/yq/releases/download/v$(YQ_VER)/yq_linux_amd64.tar.gz" -o /tmp/yq.tar.gz
+	tar -xzf /tmp/yq.tar.gz -C /tmp
+	cp /tmp/yq_linux_amd64 $(COMPOSER_DIR)/yq/yq-$(YQ_VER)-linux
+	chmod +x $(COMPOSER_DIR)/yq/yq-$(YQ_VER)-linux
 	@echo ""
 	@echo "=== Running Composer +setup (generate _artifacts from heredocs) ==="
 	cd $(COMPOSER_DIR) && $(MAKE) +setup
