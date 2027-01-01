@@ -50,7 +50,7 @@ bootstrap:
 		echo "=== Bootstrapping yq $(YQ_VER) ==="; \
 		curl -sfL "https://github.com/mikefarah/yq/releases/download/$(YQ_VER)/yq_$(shell uname -s | tr A-Z a-z)_$(YQ_ARCH).tar.gz" -o /tmp/yq.tar.gz; \
 		tar -xzf /tmp/yq.tar.gz -C /tmp; \
-		sudo cp /tmp/yq_$(shell uname -s | tr A-Z a-z)_$(YQ_ARCH) /usr/local/bin/yq || cp /tmp/yq_$(shell uname -s | tr A-Z a-z)_$(YQ_ARCH) /usr/local/bin/yq; \
+		cp /tmp/yq_$(shell uname -s | tr A-Z a-z)_$(YQ_ARCH) /usr/local/bin/yq; \
 		chmod +x /usr/local/bin/yq; \
 	else \
 		echo "=== yq already available: $$(yq --version) ==="; \
