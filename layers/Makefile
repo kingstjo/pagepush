@@ -48,7 +48,7 @@ all: layer verify
 bootstrap:
 	@if ! command -v yq >/dev/null 2>&1; then \
 		echo "=== Bootstrapping yq $(YQ_VER) ==="; \
-		curl -sfL "https://github.com/mikefarah/yq/releases/download/$(YQ_VER)/yq_$(shell uname -s | tr A-Z a-z)_$(YQ_ARCH).tar.gz" -o /tmp/yq.tar.gz; \
+		curl -sfL "https://github.com/mikefarah/yq/releases/download/v$(YQ_VER)/yq_$(shell uname -s | tr A-Z a-z)_$(YQ_ARCH).tar.gz" -o /tmp/yq.tar.gz; \
 		tar -xzf /tmp/yq.tar.gz -C /tmp; \
 		cp /tmp/yq_$(shell uname -s | tr A-Z a-z)_$(YQ_ARCH) /usr/local/bin/yq; \
 		chmod +x /usr/local/bin/yq; \
