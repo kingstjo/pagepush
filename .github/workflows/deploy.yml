@@ -20,7 +20,7 @@ jobs:
       - name: Install build tools
         run: dnf install -y --allowerasing make git wget curl tar gzip rsync findutils
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
 
@@ -29,7 +29,7 @@ jobs:
           chmod +x layers/build-layer.sh
           layers/build-layer.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: lambda-layer
           path: layers/build/
@@ -39,11 +39,11 @@ jobs:
     needs: build-layer
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -52,13 +52,13 @@ jobs:
       - name: Install CDK dependencies
         run: cd infra && npm ci
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           name: lambda-layer
           path: layers/build/
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v4  # v5 not yet available
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
