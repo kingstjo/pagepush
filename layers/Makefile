@@ -23,6 +23,7 @@ mk = $(shell grep '^override $(1)' $(COMPOSER_MK) | sed 's/.*:=[[:space:]]*//')
 PANDOC_VER := $(call mk,PANDOC_VER_COMPOSER)
 YQ_VER     := $(call mk,YQ_VER_COMPOSER)
 S5CMD_VER  := 2.3.0
+MAKE_VER   := 4.4.1
 
 # Detect architecture for downloads
 ARCH := $(shell uname -m)
@@ -91,9 +92,13 @@ binaries: composer | $(BUILD_DIR)/bin
 	cp $(COMPOSER_DIR)/yq/yq-$(YQ_VER)-linux $(BUILD_DIR)/bin/yq
 	chmod +x $(BUILD_DIR)/bin/yq
 	@echo "  yq $(YQ_VER)"
-	cp $$(command -v make) $(BUILD_DIR)/bin/make
+	@echo "=== Building GNU Make $(MAKE_VER) (static, no guile) ==="
+	curl -sfL "https://ftp.gnu.org/gnu/make/make-$(MAKE_VER).tar.gz" -o /tmp/make.tar.gz
+	tar -xzf /tmp/make.tar.gz -C /tmp
+	cd /tmp/make-$(MAKE_VER) && ./configure --without-guile --disable-nls LDFLAGS="-static" --quiet && make -j$$(nproc) -s
+	cp /tmp/make-$(MAKE_VER)/make $(BUILD_DIR)/bin/make
 	chmod +x $(BUILD_DIR)/bin/make
-	@echo "  make: $$(make --version | head -1)"
+	@echo "  make: $$( $(BUILD_DIR)/bin/make --version | head -1)"
 	curl -sfL "https://github.com/peak/s5cmd/releases/download/v$(S5CMD_VER)/s5cmd_$(S5CMD_VER)_Linux-64bit.tar.gz" -o /tmp/s5cmd.tar.gz
 	tar -xzf /tmp/s5cmd.tar.gz -C $(BUILD_DIR)/bin s5cmd
 	chmod +x $(BUILD_DIR)/bin/s5cmd
